@@ -28,18 +28,47 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Extract project ZIP
-        run: unzip -q NolianClient-v5-kaynak.zip -d source
+      - name: Find and extract project ZIP (if needed)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if find . -maxdepth 2 -type f -name 'build.gradle' -print -quit | grep -q .; then
+            echo "Project build.gradle found in repository."
+            BUILD_FILE="$(find . -maxdepth 2 -type f -name 'build.gradle' -print -quit)"
+            PROJECT_DIR="$(dirname "$BUILD_FILE")"
+          else
+            ZIP_FILE="$(find . -maxdepth 3 -type f -iname '*.zip' -print -quit)"
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: No build.gradle and no ZIP archive found in repository."
+              echo "Upload NolianClient-v5-kaynak.zip or NolianClient-v5-GitHub-ready.zip."
+              exit 1
+            fi
+
+            echo "Extracting: $ZIP_FILE"
+            mkdir -p source
+            unzip -q "$ZIP_FILE" -d source
+
+            BUILD_FILE="$(find source -type f -name 'build.gradle' -print -quit)"
+            if [ -z "$BUILD_FILE" ]; then
+              echo "ERROR: ZIP extracted, but build.gradle was not found."
+              exit 1
+            fi
+            PROJECT_DIR="$(dirname "$BUILD_FILE")"
+          fi
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build NOLIAN CLIENT
-        working-directory: source/NolianClient
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle clean build --no-daemon
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: NOLIAN-CLIENT-JAR
-          path: source/NolianClient/build/libs/*.jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
           
